@@ -13,9 +13,10 @@
         .form-group { margin-bottom: 15px; }
         label { display: block; font-weight: bold; margin-bottom: 5px; }
         input, select { width: 100%; padding: 8px; box-sizing: border-box; }
-        .summary-card { background: #00022e; padding: 15px; border-radius: 5px; margin-top: 15px; }
+        .summary-card { background: #00022e; color: #ffffff; padding: 15px; border-radius: 5px; margin-top: 15px; }
+        .admin-item-card { border: 1px solid #ccc; padding: 12px; border-radius: 5px; margin-bottom: 10px; }
+        .admin-controls { margin-bottom: 15px; }
     </style> 
-    
 
     <link rel="stylesheet" href="css/style.css">
 </head>
@@ -23,20 +24,18 @@
 
     <!-- VIEW 1: STEP 1 - Home Screen with 3 Choice Buttons -->
     <div id="home-view">
-        <h1>Lost & Found Portal</h1>
+        <h1>Lost &amp; Found Portal</h1>
         <p>Please choose an option to begin:</p>
         <button onclick="navigateToSubmission('Lost')">I Lost Something</button>
         <button onclick="navigateToSubmission('Found')">I Found Something</button>
-        <button onclick="navigateToSubmission('Admin')">Admin</button>
+        <button onclick="openAdminDatabaseView()">Admin</button>
     </div>
 
     <!-- VIEW 2: STEP 2 - Submission Form (Modular Layout) -->
     <div id="submission-view" class="hidden">
-        <!-- Dynamic header requested in Step 1 -->
         <h1 id="submission-header">[User] Submission</h1>
         
         <form id="item-form" onsubmit="submitItemToBackend(event)">
-            <!-- Modular Descriptor: Category -->
             <div class="form-group">
                 <label for="category">Category (Descriptor):</label>
                 <select id="category" required>
@@ -50,7 +49,6 @@
                 </select>
             </div>
 
-            <!-- Modular Color Descriptor -->
             <div class="form-group">
                 <label for="color">Color (Descriptor):</label>
                 <select id="color" required>
@@ -62,7 +60,6 @@
                 </select>
             </div>
 
-            <!-- Modular Size Descriptor -->
             <div class="form-group">
                 <label for="size">Size (Descriptor):</label>
                 <select id="size">
@@ -73,7 +70,6 @@
                 </select>
             </div>
 
-            <!-- Modular Location Descriptor -->
             <div class="form-group">
                 <label for="locationFound">Location:</label>
                 <select id="locationFound" required>
@@ -101,44 +97,105 @@
         </form>
     </div>
 
+    <!-- VIEW 2B: Admin Database View -->
+    <div id="admin-view" class="hidden">
+        <h1>Admin Database View</h1>
+        <div class="admin-controls">
+            <select id="admin-status-filter" onchange="loadAdminItems()">
+                <option value="">All Statuses</option>
+                <option value="Lost">Lost</option>
+                <option value="Found">Found</option>
+            </select>
+            <input type="text" id="admin-keyword-filter" placeholder="Search description, category, location, or name..." oninput="loadAdminItems()">
+            <button type="button" onclick="loadAdminItems()">Refresh</button>
+            <button type="button" onclick="resetToHome()">Back to Home</button>
+        </div>
+        <div id="admin-items-list"></div>
+    </div>
+
     <!-- VIEW 3: STEP 3 - Summary Page -->
     <div id="summary-view" class="hidden">
         <h1>Submission Summary</h1>
         <p>Your item has been successfully saved to the database!</p>
         
-        <div class="summary-card" id="summary-content">
-            <!-- Populated dynamically via JavaScript -->
-        </div>
+        <div class="summary-card" id="summary-content"></div>
 
         <button onclick="resetToHome()">Submit Another Item</button>
     </div>
 
     <script>
-        let currentMode = ""; // Tracks if user chose Lost, Found, or Admin
+        let currentMode = "";
 
-        // Handle button clicks and update the dynamic header
         function navigateToSubmission(mode) {
             currentMode = mode;
             document.getElementById('home-view').classList.add('hidden');
+            document.getElementById('admin-view').classList.add('hidden');
             document.getElementById('submission-view').classList.remove('hidden');
             document.getElementById('submission-header').textContent = `${currentMode} Submission`;
         }
 
-        // Return to home screen
         function resetToHome() {
             document.getElementById('item-form').reset();
             document.getElementById('submission-view').classList.add('hidden');
+            document.getElementById('admin-view').classList.add('hidden');
             document.getElementById('summary-view').classList.add('hidden');
             document.getElementById('home-view').classList.remove('hidden');
         }
 
-        // Send data to Java Backend -> Firebase, then display summary
+        async function openAdminDatabaseView() {
+            currentMode = "Admin";
+            document.getElementById('home-view').classList.add('hidden');
+            document.getElementById('submission-view').classList.add('hidden');
+            document.getElementById('summary-view').classList.add('hidden');
+            document.getElementById('admin-view').classList.remove('hidden');
+            await loadAdminItems();
+        }
+
+        async function loadAdminItems() {
+            const status = document.getElementById('admin-status-filter').value;
+            const keyword = document.getElementById('admin-keyword-filter').value.trim();
+            const listContainer = document.getElementById('admin-items-list');
+
+            const params = new URLSearchParams();
+            if (status) params.append('status', status);
+            if (keyword) params.append('keyword', keyword);
+
+            const queryString = params.toString() ? `?${params.toString()}` : '';
+            listContainer.innerHTML = '<p>Loading database records...</p>';
+
+            try {
+                const response = await fetch(`/api/items/admin/items${queryString}`);
+                if (!response.ok) throw new Error('Failed to load items from database');
+
+                const items = await response.json();
+                if (!items.length) {
+                    listContainer.innerHTML = '<p>No matching items found in Firestore.</p>';
+                    return;
+                }
+
+                listContainer.innerHTML = items.map(item => `
+                    <div class="admin-item-card">
+                        <p><strong>ID:</strong> ${item.id || item.ID || 'N/A'}</p>
+                        <p><strong>Status:</strong> ${item.status || 'N/A'}</p>
+                        <p><strong>Category:</strong> ${item.category || 'N/A'}</p>
+                        <p><strong>Color:</strong> ${item.color || 'N/A'}</p>
+                        <p><strong>Size:</strong> ${item.size || 'N/A'}</p>
+                        <p><strong>Description:</strong> ${item.description || 'N/A'}</p>
+                        <p><strong>Location:</strong> ${item.location || 'N/A'}</p>
+                        <p><strong>Submitted By:</strong> ${item.foundername || 'N/A'}</p>
+                        <p><strong>Timestamp:</strong> ${item.whenfound || 'N/A'}</p>
+                    </div>
+                `).join('');
+            } catch (error) {
+                listContainer.innerHTML = `<p>Error loading database: ${error.message}</p>`;
+            }
+        }
+
         async function submitItemToBackend(event) {
             event.preventDefault();
 
-            // Gather form data including the unique ID generation and color descriptor
             const itemData = {
-                id: 'item_' + Date.now(), // Generates a unique string ID for Firestore
+                id: 'item_' + Date.now(),
                 status: currentMode,
                 category: document.getElementById('category').value,
                 color: document.getElementById('color').value,
@@ -150,7 +207,6 @@
             };
 
             try {
-                // Send POST request to Java backend API endpoint
                 const response = await fetch('/api/items', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -159,7 +215,6 @@
 
                 if (!response.ok) throw new Error('Failed to save to database');
 
-                // Display summary view 
                 document.getElementById('submission-view').classList.add('hidden');
                 document.getElementById('summary-view').classList.remove('hidden');
 

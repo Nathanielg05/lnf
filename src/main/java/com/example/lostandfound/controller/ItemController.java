@@ -1,6 +1,9 @@
 package com.example.lostandfound.controller;
 
+import com.google.api.core.ApiFuture;
 import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.QueryDocumentSnapshot;
+import com.google.cloud.firestore.QuerySnapshot;
 import com.google.firebase.cloud.FirestoreClient;
 import com.example.lostandfound.model.Item;
 import org.springframework.web.bind.annotation.*;
@@ -22,14 +25,50 @@ public class ItemController {
     }
 
     // GET: Retrieve all items from Firestore
-    @GetMapping
-    public List<Item> getItems() throws ExecutionException, InterruptedException {
+    @GetMapping("/admin/items") //defined route for admin database viewing
+    public List<Item> getAdminItems(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword) throws ExecutionException, InterruptedException {
+
         Firestore dbFirestore = FirestoreClient.getFirestore();
         List<Item> itemList = new ArrayList<>();
-        var future = dbFirestore.collection("items").get();
-        for (var document : future.get().getDocuments()) {
-            itemList.add(document.toObject(Item.class));
-        }
-        return itemList;
+
+        ApiFuture<QuerySnapshot> future = dbFirestore.collection("items").get();
+        List<QueryDocumentSnapshot> documents = future.get().getDocuments();
+
+        for (QueryDocumentSnapshot document : documents) {
+            Item item = document.toObject(Item.class);
+            if (item == null) {
+                continue;
+            }
+
+            // Ensure Firestore document ID is set on the item using setID()
+            if (item.getID() == null || item.getID().isBlank()) {
+                item.setID(document.getId());
+            }
+
+            //Filter by status
+            if (status != null && !status.isBlank() && !status.equalsIgnoreCase(item.getStatus())) {
+                continue;
+            }
+
+            
+            // Filter by keyword across description, category, location, and foundername (removed item.getTitle())
+            if (keyword != null && !keyword.isBlank()) {
+                String lowerKeyword = keyword.toLowerCase();
+                boolean matchesDesc = item.getDescription() != null && item.getDescription().toLowerCase().contains(lowerKeyword);
+                boolean matchesCategory = item.getCategory() != null && item.getCategory().toLowerCase().contains(lowerKeyword);
+                boolean matchesLocation = item.getLocation() != null && item.getLocation().toLowerCase().contains(lowerKeyword);
+                boolean matchesFounder = item.getFoundername() != null && item.getFoundername().toLowerCase().contains(lowerKeyword);
+                if (!matchesDesc && !matchesCategory && !matchesLocation && !matchesFounder) {
+                    continue;
+                }
+            }
+
+        itemList.add(item);
     }
+
+    return itemList;
+}
+    
 }
