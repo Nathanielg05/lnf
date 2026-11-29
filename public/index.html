@@ -16,6 +16,9 @@
         .summary-card { background: #00022e; color: #ffffff; padding: 15px; border-radius: 5px; margin-top: 15px; }
         .admin-item-card { border: 1px solid #ccc; padding: 12px; border-radius: 5px; margin-bottom: 10px; }
         .admin-controls { margin-bottom: 15px; }
+        .match-group-card { border: 2px solid #2b6cb0; border-radius: 6px; padding: 14px; margin-bottom: 14px; background: #f8fafc; } /* Added styling for grouped match cards */
+        .match-pair-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; } /* Added side-by-side grid for Lost & Found pair */
+        @media (max-width: 600px) { .match-pair-grid { grid-template-columns: 1fr; } } /* Stack pair cards on narrow screens */
     </style> 
 
     <link rel="stylesheet" href="css/style.css">
@@ -105,6 +108,7 @@
                 <option value="">All Statuses</option>
                 <option value="Lost">Lost</option>
                 <option value="Found">Found</option>
+                <option value="Match">Match</option> <!-- Added "Match" filter option -->
             </select>
             <input type="text" id="admin-keyword-filter" placeholder="Search description, category, location, or name..." oninput="loadAdminItems()">
             <button type="button" onclick="loadAdminItems()">Refresh</button>
@@ -157,13 +161,58 @@
             const listContainer = document.getElementById('admin-items-list');
 
             const params = new URLSearchParams();
-            if (status) params.append('status', status);
             if (keyword) params.append('keyword', keyword);
 
-            const queryString = params.toString() ? `?${params.toString()}` : '';
             listContainer.innerHTML = '<p>Loading database records...</p>';
 
             try {
+                // Branch into /admin/matches when the "Match" filter is selected
+                if (status === 'Match') {
+                    const queryString = params.toString() ? `?${params.toString()}` : '';
+                    const response = await fetch(`/api/items/admin/matches${queryString}`);
+                    if (!response.ok) throw new Error('Failed to load matched items');
+
+                    const groups = await response.json();
+                    if (!groups.length) {
+                        listContainer.innerHTML = '<p>No Lost &amp; Found matches found.</p>';
+                        return;
+                    }
+
+                    // Render grouped Lost + Found cards for each match
+                    listContainer.innerHTML = groups.map((group, index) => `
+                        <div class="match-group-card">
+                            <strong>Match #${index + 1} (Score: ${group.score})</strong>
+                            <div class="match-pair-grid">
+                                <div class="admin-item-card">
+                                    <h4>Lost Item</h4>
+                                    <p><strong>ID:</strong> ${group.lostItem.id || group.lostItem.ID || 'N/A'}</p>
+                                    <p><strong>Category:</strong> ${group.lostItem.category || 'N/A'}</p>
+                                    <p><strong>Color:</strong> ${group.lostItem.color || 'N/A'}</p>
+                                    <p><strong>Size:</strong> ${group.lostItem.size || 'N/A'}</p>
+                                    <p><strong>Description:</strong> ${group.lostItem.description || 'N/A'}</p>
+                                    <p><strong>Location:</strong> ${group.lostItem.location || 'N/A'}</p>
+                                    <p><strong>Submitted By:</strong> ${group.lostItem.foundername || 'N/A'}</p>
+                                </div>
+                                <div class="admin-item-card">
+                                    <h4>Found Item</h4>
+                                    <p><strong>ID:</strong> ${group.foundItem.id || group.foundItem.ID || 'N/A'}</p>
+                                    <p><strong>Category:</strong> ${group.foundItem.category || 'N/A'}</p>
+                                    <p><strong>Color:</strong> ${group.foundItem.color || 'N/A'}</p>
+                                    <p><strong>Size:</strong> ${group.foundItem.size || 'N/A'}</p>
+                                    <p><strong>Description:</strong> ${group.foundItem.description || 'N/A'}</p>
+                                    <p><strong>Location:</strong> ${group.foundItem.location || 'N/A'}</p>
+                                    <p><strong>Submitted By:</strong> ${group.foundItem.foundername || 'N/A'}</p>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+                    return; // Stop before running standard item list rendering
+                }
+
+                // Append status only for standard All / Lost / Found filters
+                if (status) params.append('status', status);
+                const queryString = params.toString() ? `?${params.toString()}` : '';
+
                 const response = await fetch(`/api/items/admin/items${queryString}`);
                 if (!response.ok) throw new Error('Failed to load items from database');
 

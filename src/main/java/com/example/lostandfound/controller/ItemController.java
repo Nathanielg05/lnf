@@ -70,5 +70,126 @@ public class ItemController {
 
     return itemList;
 }
+
+//GET endpoint to pair Lost items with matching Found items for the Admin Match filter
+    @GetMapping("/admin/matches")
+    public List<MatchGroup> getMatchedItems(
+            @RequestParam(required = false) String keyword) throws ExecutionException, InterruptedException {
+
+        Firestore dbFirestore = FirestoreClient.getFirestore();
+        ApiFuture<QuerySnapshot> future = dbFirestore.collection("items").get();
+        List<QueryDocumentSnapshot> documents = future.get().getDocuments();
+
+        List<Item> lostItems = new ArrayList<>();
+        List<Item> foundItems = new ArrayList<>();
+
+        // Separate records into Lost and Found buckets and attach Firestore IDs
+        for (QueryDocumentSnapshot document : documents) {
+            Item item = document.toObject(Item.class);
+            if (item == null) {
+                continue;
+            }
+            if (item.getID() == null || item.getID().isBlank()) {
+                item.setID(document.getId());
+            }
+
+            if ("Lost".equalsIgnoreCase(item.getStatus())) {
+                lostItems.add(item);
+            } else if ("Found".equalsIgnoreCase(item.getStatus())) {
+                foundItems.add(item);
+            }
+        }
+
+        List<MatchGroup> matches = new ArrayList<>();
+        String lowerKeyword = (keyword != null && !keyword.isBlank()) ? keyword.toLowerCase().trim() : null;
+
+        // Compare every Lost item against every Found item for matching descriptors
+        for (Item lost : lostItems) {
+            for (Item found : foundItems) {
+                if (!isPotentialMatch(lost, found)) {
+                    continue;
+                }
+
+                // Apply optional keyword search across either side of the matched pair
+                if (lowerKeyword != null && !matchesKeyword(lost, lowerKeyword) && !matchesKeyword(found, lowerKeyword)) {
+                    continue;
+                }
+
+                int score = calculateMatchScore(lost, found);
+                matches.add(new MatchGroup(lost, found, score));
+            }
+        }
+
+        // Sort highest-scoring pairs first
+        matches.sort((a, b) -> Integer.compare(b.getScore(), a.getScore()));
+        return matches;
+    }
+
+    // helper to require matching category and color (plus compatible size when both are provided)
+    private boolean isPotentialMatch(Item lost, Item found) {
+        boolean sameCategory = lost.getCategory() != null && !lost.getCategory().isBlank()
+                && lost.getCategory().equalsIgnoreCase(found.getCategory());
+        boolean sameColor = lost.getColor() != null && !lost.getColor().isBlank()
+                && lost.getColor().equalsIgnoreCase(found.getColor());
+
+        if (!sameCategory || !sameColor) {
+            return false;
+        }
+
+        if (lost.getSize() != null && !lost.getSize().isBlank()
+                && found.getSize() != null && !found.getSize().isBlank()
+                && !lost.getSize().equalsIgnoreCase(found.getSize())) {
+            return false;
+        }
+
+        return true;
+    }
+
+    // helper to score match strength based on location and size agreement
+    private int calculateMatchScore(Item lost, Item found) {
+        int score = 2;
+        if (lost.getLocation() != null && !lost.getLocation().isBlank()
+                && lost.getLocation().equalsIgnoreCase(found.getLocation())) {
+            score += 2;
+        }
+        if (lost.getSize() != null && !lost.getSize().isBlank()
+                && lost.getSize().equalsIgnoreCase(found.getSize())) {
+            score += 1;
+        }
+        return score;
+    }
+
+    //  helper to check keyword matches on an Item across relevant fields
+    private boolean matchesKeyword(Item item, String lowerKeyword) {
+        return (item.getDescription() != null && item.getDescription().toLowerCase().contains(lowerKeyword))
+                || (item.getCategory() != null && item.getCategory().toLowerCase().contains(lowerKeyword))
+                || (item.getLocation() != null && item.getLocation().toLowerCase().contains(lowerKeyword))
+                || (item.getFoundername() != null && item.getFoundername().toLowerCase().contains(lowerKeyword))
+                || (item.getColor() != null && item.getColor().toLowerCase().contains(lowerKeyword));
+    }
+
+    //  DTO class to group a matched Lost item, Found item, and match score together
+    public static class MatchGroup {
+        private Item lostItem;
+        private Item foundItem;
+        private int score;
+
+        public MatchGroup() {}
+
+        public MatchGroup(Item lostItem, Item foundItem, int score) {
+            this.lostItem = lostItem;
+            this.foundItem = foundItem;
+            this.score = score;
+        }
+
+        public Item getLostItem() { return lostItem; }
+        public void setLostItem(Item lostItem) { this.lostItem = lostItem; }
+
+        public Item getFoundItem() { return foundItem; }
+        public void setFoundItem(Item foundItem) { this.foundItem = foundItem; }
+
+        public int getScore() { return score; }
+        public void setScore(int score) { this.score = score; }
+    }
     
 }

@@ -1,15 +1,56 @@
 /* Background of site*/
 body {
     background-color: navy;
-    color:white;
+    color: white;
     font-family: sans-serif;
     padding: 20px;
 }
+
 /* Buttons desing */
-button{
+button {
     background-color: orange;
-    color:black;
+    color: black;
     padding: 12px 24px;
     font-size: 16px;
     cursor: pointer;
+}
+
+/* Match group card container */
+.match-group-card {
+    background-color: #0b193d;
+    color: #ffffff;
+    border: 2px solid orange;
+    border-radius: 6px;
+    padding: 14px;
+    margin-bottom: 14px;
+}
+
+/* Side-by-side grid for Lost & Found pair */
+.match-pair-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+@media (max-width: 600px) {
+    .match-pair-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Change text color for Lost Item card (first card in pair) */
+.match-group-card .admin-item-card:first-child,
+.match-group-card .admin-item-card:first-child h4,
+.match-group-card .admin-item-card:first-child p,
+.match-group-card .admin-item-card:first-child strong {
+    color: #ffcc80; /* yellow for Lost */
+}
+
+/* Change text color for Found Item card (second card in pair) */
+.match-group-card .admin-item-card:last-child,
+.match-group-card .admin-item-card:last-child h4,
+.match-group-card .admin-item-card:last-child p,
+.match-group-card .admin-item-card:last-child strong {
+    color: #80e5ff; /* cyan for Found */
 }
