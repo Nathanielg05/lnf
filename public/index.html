@@ -6,7 +6,7 @@
     <title>Lost and Found App</title>
    
    <style>
-        /* Simple clean styling for usability */
+        /* Simple clean styling for usability, used for the submission forms tickets and the admin database / match view */
         body { font-family: Arial, sans-serif; max-width: 600px; margin: 40px auto; padding: 20px; }
         .hidden { display: none; }
         button { padding: 10px 20px; margin: 5px; cursor: pointer; font-size: 16px; }
@@ -16,16 +16,18 @@
         .summary-card { background: #00022e; color: #ffffff; padding: 15px; border-radius: 5px; margin-top: 15px; }
         .admin-item-card { border: 1px solid #ccc; padding: 12px; border-radius: 5px; margin-bottom: 10px; }
         .admin-controls { margin-bottom: 15px; }
-        .match-group-card { border: 2px solid #2b6cb0; border-radius: 6px; padding: 14px; margin-bottom: 14px; background: #f8fafc; } /* Added styling for grouped match cards */
-        .match-pair-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; } /* Added side-by-side grid for Lost & Found pair */
-        @media (max-width: 600px) { .match-pair-grid { grid-template-columns: 1fr; } } /* Stack pair cards on narrow screens */
+        .match-group-card { border: 2px solid #2b6cb0; border-radius: 6px; padding: 14px; margin-bottom: 14px; background: #f8fafc; }
+        .match-pair-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+        @media (max-width: 600px) { .match-pair-grid { grid-template-columns: 1fr; } }
+        .resolve-btn { margin-top: 10px; } 
+        .match-resolve-footer { margin-top: 12px; text-align: right; }
     </style> 
 
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-    <!-- VIEW 1: STEP 1 - Home Screen with 3 Choice Buttons -->
+    <!-- VIEW 1: Home Screen with 3 Choice Buttons -->
     <div id="home-view">
         <h1>Lost &amp; Found Portal</h1>
         <p>Please choose an option to begin:</p>
@@ -34,7 +36,7 @@
         <button onclick="openAdminDatabaseView()">Admin</button>
     </div>
 
-    <!-- VIEW 2: STEP 2 - Submission Form (Modular Layout) -->
+    <!-- VIEW 2A: Submission Form (Modular Layout: category, size, color, location, description and name) -->
     <div id="submission-view" class="hidden">
         <h1 id="submission-header">[User] Submission</h1>
         
@@ -75,7 +77,7 @@
 
             <div class="form-group">
                 <label for="locationFound">Location:</label>
-                <select id="locationFound" required>
+                <select id="locationFound">
                     <option value="">-- Select Location --</option>
                     <option value="Old Main">Old Main</option>
                     <option value="Wooster Hall">Wooster Hall</option>
@@ -87,7 +89,7 @@
 
             <div class="form-group">
                 <label for="description">Item Description:</label>
-                <input type="text" id="description" placeholder="e.g., Black iPhone 15 with sticker" required>
+                <input type="text" id="description" placeholder="e.g., Black iPhone 15 with sticker">
             </div>
 
             <div class="form-group">
@@ -108,7 +110,7 @@
                 <option value="">All Statuses</option>
                 <option value="Lost">Lost</option>
                 <option value="Found">Found</option>
-                <option value="Match">Match</option> <!-- Added "Match" filter option -->
+                <option value="Match">Match</option>
             </select>
             <input type="text" id="admin-keyword-filter" placeholder="Search description, category, location, or name..." oninput="loadAdminItems()">
             <button type="button" onclick="loadAdminItems()">Refresh</button>
@@ -117,7 +119,7 @@
         <div id="admin-items-list"></div>
     </div>
 
-    <!-- VIEW 3: STEP 3 - Summary Page -->
+    <!-- VIEW 3: Summary Page -->
     <div id="summary-view" class="hidden">
         <h1>Submission Summary</h1>
         <p>Your item has been successfully saved to the database!</p>
@@ -146,6 +148,21 @@
             document.getElementById('home-view').classList.remove('hidden');
         }
 
+        // Formats an ISO timestamp string into just the month and day (e.g., "Nov 29")
+        function formatMonthDay(timestamp) {
+            if (!timestamp) return 'N/A';
+
+            const date = new Date(timestamp);
+            if (Number.isNaN(date.getTime())) {
+                return timestamp; // Fallback if a stored value isn't a valid date string
+            }
+
+            return date.toLocaleDateString('en-US', {
+                month: 'short', 
+                day: 'numeric' 
+            });
+        }
+
         async function openAdminDatabaseView() {
             currentMode = "Admin";
             document.getElementById('home-view').classList.add('hidden');
@@ -153,6 +170,41 @@
             document.getElementById('summary-view').classList.add('hidden');
             document.getElementById('admin-view').classList.remove('hidden');
             await loadAdminItems();
+        }
+
+        // helper to remove a single item from Firestore and refresh the Admin view
+        async function resolveSingleItem(itemId) {
+            if (!itemId) {
+                alert('Missing item ID.');
+                return;
+            }
+            try {
+                const response = await fetch(`/api/items/admin/items/${encodeURIComponent(itemId)}`, {
+                    method: 'DELETE'
+                });
+                if (!response.ok) throw new Error('Failed to resolve item');
+                await loadAdminItems(); // Refresh list so resolved item disappears
+            } catch (error) {
+                alert('Error resolving item: ' + error.message);
+            }
+        }
+
+        // helper to remove both matched Lost and Found items from Firestore and refresh the Admin view
+        async function resolveMatchedPair(lostId, foundId) {
+            if (!lostId || !foundId) {
+                alert('Missing IDs for matched pair.');
+                return;
+            }
+            try {
+                const params = new URLSearchParams({ lostId, foundId });
+                const response = await fetch(`/api/items/admin/matches/resolve?${params.toString()}`, {
+                    method: 'DELETE'
+                });
+                if (!response.ok) throw new Error('Failed to resolve matched items');
+                await loadAdminItems(); // Refresh list so both resolved items are removed
+            } catch (error) {
+                alert('Error resolving match: ' + error.message);
+            }
         }
 
         async function loadAdminItems() {
@@ -178,14 +230,17 @@
                         return;
                     }
 
-                    // Render grouped Lost + Found cards for each match
-                    listContainer.innerHTML = groups.map((group, index) => `
+                    // Render grouped Lost + Found cards with a Resolve button at the bottom of the match card
+                    listContainer.innerHTML = groups.map((group, index) => {
+                        const lostId = group.lostItem.id || group.lostItem.ID || '';
+                        const foundId = group.foundItem.id || group.foundItem.ID || '';
+                        return `
                         <div class="match-group-card">
                             <strong>Match #${index + 1} (Score: ${group.score})</strong>
                             <div class="match-pair-grid">
                                 <div class="admin-item-card">
                                     <h4>Lost Item</h4>
-                                    <p><strong>ID:</strong> ${group.lostItem.id || group.lostItem.ID || 'N/A'}</p>
+                                    <p><strong>ID:</strong> ${lostId || 'N/A'}</p>
                                     <p><strong>Category:</strong> ${group.lostItem.category || 'N/A'}</p>
                                     <p><strong>Color:</strong> ${group.lostItem.color || 'N/A'}</p>
                                     <p><strong>Size:</strong> ${group.lostItem.size || 'N/A'}</p>
@@ -195,7 +250,7 @@
                                 </div>
                                 <div class="admin-item-card">
                                     <h4>Found Item</h4>
-                                    <p><strong>ID:</strong> ${group.foundItem.id || group.foundItem.ID || 'N/A'}</p>
+                                    <p><strong>ID:</strong> ${foundId || 'N/A'}</p>
                                     <p><strong>Category:</strong> ${group.foundItem.category || 'N/A'}</p>
                                     <p><strong>Color:</strong> ${group.foundItem.color || 'N/A'}</p>
                                     <p><strong>Size:</strong> ${group.foundItem.size || 'N/A'}</p>
@@ -204,8 +259,12 @@
                                     <p><strong>Submitted By:</strong> ${group.foundItem.foundername || 'N/A'}</p>
                                 </div>
                             </div>
+                            <div class="match-resolve-footer">
+                                <button type="button" class="resolve-btn" onclick="resolveMatchedPair('${lostId}', '${foundId}')">Resolve</button>
+                            </div>
                         </div>
-                    `).join('');
+                    `;
+                    }).join('');
                     return; // Stop before running standard item list rendering
                 }
 
@@ -222,9 +281,12 @@
                     return;
                 }
 
-                listContainer.innerHTML = items.map(item => `
+                // Render individual item cards with a Resolve button at the bottom of each card
+                listContainer.innerHTML = items.map(item => {
+                    const itemId = item.id || item.ID || '';
+                    return `
                     <div class="admin-item-card">
-                        <p><strong>ID:</strong> ${item.id || item.ID || 'N/A'}</p>
+                        <p><strong>ID:</strong> ${itemId || 'N/A'}</p>
                         <p><strong>Status:</strong> ${item.status || 'N/A'}</p>
                         <p><strong>Category:</strong> ${item.category || 'N/A'}</p>
                         <p><strong>Color:</strong> ${item.color || 'N/A'}</p>
@@ -232,9 +294,11 @@
                         <p><strong>Description:</strong> ${item.description || 'N/A'}</p>
                         <p><strong>Location:</strong> ${item.location || 'N/A'}</p>
                         <p><strong>Submitted By:</strong> ${item.foundername || 'N/A'}</p>
-                        <p><strong>Timestamp:</strong> ${item.whenfound || 'N/A'}</p>
+                        <p><strong>Time:</strong> ${formatMonthDay(item.whenfound)}</p>
+                        <button type="button" class="resolve-btn" onclick="resolveSingleItem('${itemId}')">Resolve</button> <!-- Added Resolve button at bottom of individual card -->
                     </div>
-                `).join('');
+                `;
+                }).join('');
             } catch (error) {
                 listContainer.innerHTML = `<p>Error loading database: ${error.message}</p>`;
             }
