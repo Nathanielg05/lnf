@@ -54,3 +54,11 @@ button {
 .match-group-card .admin-item-card:last-child strong {
     color: #80e5ff; /* cyan for Found */
 }
+
+/* Marks a catagorie as required */ 
+.required-label::after{
+    content: " (Required)";
+    color: #ed1a0a;
+    font-weight: normal;
+    font-size: 0.9em;
+}
